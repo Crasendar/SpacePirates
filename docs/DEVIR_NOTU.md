@@ -10,6 +10,7 @@ Yeni bir sohbette bu dosyayı okuyarak kaldığımız yerden devam et. Oyun Thre
 - "Uçak" denince Gezgin (uzay gemisi) de dahildir.
 - Var olan bir oyunun kopyasını yapma; özgün tasarım.
 - Kod yorumları ve oyun içi metinler Türkçe.
+- **Yedek (git, 2.17'den beri):** her sürüm sonunda `git add -A && git commit -m "Sürüm X.Y: …"` ve `git tag vX.Y`. Uzak depo (GitHub) yok, yalnızca yerel. Eski sürüme bakmak: `git log --oneline`, geri dönmek için kullanıcıya sor.
 
 ## Dosya haritası (önemliler)
 | Dosya | Ne yapar |
