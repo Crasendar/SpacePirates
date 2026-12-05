@@ -30,7 +30,7 @@ import { buildForestPatch } from './forest.js';
 import { Grass } from './grass.js';
 import { windUniforms, applyWind, wind } from './wind.js';
 import { WindStreaks } from './wind-streaks.js';
-import { bendScene, updateBend } from './bend.js';
+import { bendScene, bendObjects, updateBend } from './bend.js';
 import { createPostFX } from './postfx.js';
 import { InventoryScreen, Hotbar } from './inventory-screen.js';
 import { createCharacterModel, setHeldItem, setWorn } from './player.js';
@@ -1410,6 +1410,9 @@ async function start() {
   window.game.hud = updateFlightHud; // test kancası
   window.game.tumbleStep = tumbleStep;
   window.game.missiles = missiles;
+  // Füzeler ve patlamalar görsel kavis ayarından (bend) sonra kuruldu: onları da eğ, yoksa alçak uçarken
+  // uzaktaki füze yükseltilmiş çizilen arazinin içine dalmış gibi görünür
+  bendObjects([...missiles.list.map((m) => m.group), ...missiles.smoke.map((s) => s.mesh), ...explosions.rigs.map((r) => r.g)]);
   window.game.wind = wind;
   window.game.windStreaks = windStreaks;
 

@@ -1,10 +1,10 @@
-# SpacePirates — Devir Notu (sürüm 2.17)
+# SpacePirates — Devir Notu (sürüm 2.18)
 
 Yeni bir sohbette bu dosyayı okuyarak kaldığımız yerden devam et. Oyun Three.js r170 ile tarayıcıda çalışır, kurulum gerektirmez (`index.html` + `src/`).
 
 ## Çalışma kuralları
 - Kullanıcıyla her zaman **Türkçe** konuş.
-- Her güncellemede ESC menüsündeki **"sürüm X.Y"** değerini artır (`index.html`, `Prototip — sürüm …`). Şu an **2.17**, sıradaki **2.18**.
+- Her güncellemede ESC menüsündeki **"sürüm X.Y"** değerini artır (`index.html`, `Prototip — sürüm …`). Şu an **2.18**, sıradaki **2.19**.
 - Değişiklikten sonra oyunu tarayıcıda test et (gerekirse ekran görüntüsü al); çalışan mekanikleri bozma.
 - Sanat yönü: `docs/STYLE_GUIDE.md`. Low poly, düz gölge (flatShading), **doku yok**. Renkler: krem `0xe9e3d3`, turuncu `0xdf6a2e`, arduvaz `0x3b3f46`, turkuaz `0x5fa8c8`.
 - "Uçak" denince Gezgin (uzay gemisi) de dahildir.
@@ -73,6 +73,9 @@ Uzayda (atmosfer üstü, çekim alanı içi) yörünge hep **dairesel**, hız ir
 - Tüm pist lambaları `LAMP_OFFSET` (polygonOffset −8/−16) kullanır: beton zemin −4/−8 ile öne çekildiğinden uzaktan (Ares Uydusu dürbünü) apron üstündeki lambaları örtüyordu (2.17'de düzeltildi).
 - Hangar lambaları (`lampMat`, avlu lambaları dahil), hangar içi PointLight'lar (2.16: hangar başına iki tane, güç `HANGAR_LIGHT` 25, menzil 10.5 m → duvar dışına sızmaz) ve avlu PointLight'ları da gece ışığı (`userData.base`).
 - `airfield.setNight(k)`: `main.js`'te `sky.update`'ten sonra havalimanındaki güneş yüksekliğine göre (0.12 → −0.05 arası yumuşak geçiş) çağrılır; gündüz sönük.
+
+## Görsel kavis (bend.js)
+- Alçakta dünya daha düz çizilir (`bendScene`, `main.js` başında). Sonradan kurulan nesneler eğilmezse uzakta yanlış yerde görünür: 2.18'de füzeler, dumanları ve patlamalar `bendObjects` ile eğildi (füze yere değmeden/içine dalarak patlıyor gibi görünüyordu). Yeni görsel nesne eklerken `bendScene`'den sonra kuruluyorsa `bendObjects([...])` çağır.
 
 ## Kaldırılanlar (geri getirme)
 - Kazma, kürek, maden cevherleri, kazma/blok koyma, sağ üstteki kaynak paneli (1.93'te kaldırıldı). Dünyadaki kayalar manzara olarak duruyor (`mining.js` yalnızca taş kaya üretir).

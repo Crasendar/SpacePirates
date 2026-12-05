@@ -68,8 +68,10 @@ function projectChunk(withNormals) {
 }
 
 let counter = 0;
+const bentMats = new WeakSet(); // aynı malzeme iki kez eğilmesin
 
 export function applyBend(material, { normals = true } = {}) {
+  if (normals) { if (bentMats.has(material)) return; bentMats.add(material); }
   chainShader(material, `bend-${++counter}`, (shader) => {
     Object.assign(shader.uniforms, bendUniforms);
     // vNormal yalnızca ışık alan malzemelerde var (MeshBasicMaterial vb. için normal eğme atlanır)
@@ -78,6 +80,17 @@ export function applyBend(material, { normals = true } = {}) {
       .replace('#include <common>', '#include <common>\n' + GLSL)
       .replace('#include <project_vertex>', projectChunk(normals))
       .replace('#include <worldpos_vertex>', 'vec4 worldPosition = bendWorld;');
+  });
+}
+
+/** Sonradan kurulan nesneleri (füzeler, patlamalar) de eğer: görüntüleri eğilmiş arazinin üstünde doğru yerde dursun. */
+export function bendObjects(roots) {
+  for (const root of roots) root.traverse((o) => {
+    if (!o.isMesh) return;
+    const mat = o.material;
+    if (!mat || Array.isArray(mat) || mat.isShaderMaterial) return;
+    applyBend(mat);
+    o.frustumCulled = false;
   });
 }
 
