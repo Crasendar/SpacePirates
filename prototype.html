@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <title>Space Pirates — Stil Prototipi</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #c7d8e0; font-family: system-ui, sans-serif; }
+    #info { position: fixed; left: 12px; top: 10px; color: #2b2f35; background: rgba(255,255,255,.7); padding: 6px 10px; border-radius: 6px; font-size: 13px; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="info">Stil prototipi — sol tık: döndür · sağ tık: kaydır · tekerlek: yakınlaş · görünümler: ?view=a / b / c</div>
+  <script type="module" src="src/proto/style-proto.js"></script>
+</body>
+</html>
