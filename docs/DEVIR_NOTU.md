@@ -2,6 +2,8 @@
 
 Yeni bir sohbette bu dosyayı okuyarak kaldığımız yerden devam et. Oyun Three.js r170 ile tarayıcıda çalışır, kurulum gerektirmez (`index.html` + `src/`).
 
+Son güncelleme: 2026-12-06. Proje Cursor içindeki Claude Code'dan Claude masaüstüne taşınıyor. Kök klasördeki `CLAUDE.md` kısa kuralları içerir ve otomatik okunur; ayrıntıların hepsi bu dosyada.
+
 ## Çalışma kuralları
 - Kullanıcıyla her zaman **Türkçe** konuş.
 - Her güncellemede ESC menüsündeki **"sürüm X.Y"** değerini artır (`index.html`, `Prototip — sürüm …`). Şu an **2.18**, sıradaki **2.19**.
@@ -27,6 +29,10 @@ Yeni bir sohbette bu dosyayı okuyarak kaldığımız yerden devam et. Oyun Thre
 | `src/moonbase.js` | **Selene Üssü**: ayın gezegene bakan yüzünde; kubbeler, sera, dış yapılar, ışınlanma platformu |
 | `src/map.js` | M haritası; `WorldMap(planet)` gezegen, `WorldMap(moon, {moon:true})` ay haritası |
 | `src/inventory*.js`, `src/player.js` | Envanter (Tab), hızlı erişim çubuğu, karakter; jetpack giyilebilir |
+| `src/airfield.js`, `src/runway.js`, `src/yards.js` | Havalimanı: hangarlar, kule, rampa, pist zemini ve boyaları, gece ışıkları (`setNight`) |
+| `src/missiles.js`, `src/explosion.js` | Jet füzeleri ve patlamalar |
+| `src/bend.js` | Görsel kavis (alçakta dünya daha düz çizilir) |
+| `src/sky.js`, `src/postfx.js` | Gökyüzü, gün-gece, güneş ve sis; bloom ve renk derecelendirmesi |
 | `src/character-skin.js` | Karakterin görünümü: kemikli FBX iskeletine takılan **astronot giysisi** (`buildSuit`: kubbe kask, körüklü dirsek/diz, ay botları) ve sırttaki yaşam destek çantası (`buildLifePack`); jetpack çantanın arkasına (`PACK_DEPTH`) takılır |
 
 ## Dünya ölçüleri
@@ -82,16 +88,26 @@ Uzayda (atmosfer üstü, çekim alanı içi) yörünge hep **dairesel**, hız ir
 - Eski eliptik yörünge, otomatik yakalama, otomatik kenetlenme.
 
 ## Henüz yapılmayanlar / olası sonraki adımlar
-- (2.07–2.08'de yapıldı: ay yüzeyinde yürüme, hava kilidinden çıkış/giriş, aydayken araçtan inme ve yeniden binme.)
-- Ay yüzeyinde ilerlemek için araç (ör. üsteki rover sürülebilir hale getirilebilir).
-- Hızlı erişim çubuğu şu an boş (aletler kaldırıldı); kaldırılması ya da yeni eşyalar istenebilir.
+Kullanıcıya önerilen ama henüz seçilmeyenler:
+- Ay'da rover: Selene Üssü önündeki araç sürülebilir olsun.
+- Gezgin'e iniş farları (gece ve Ay'ın karanlık yüzü için).
+- Yörünge topuna gezegende vurulacak hedefler.
+- Hızlı erişim çubuğu boş (aletler kaldırıldı): fener, dürbün, fotoğraf modu ya da çubuğu kaldırmak.
+- Bilinen açık konu: atmosferde Boşluk/Shift bırakılınca Gezgin irtifada asılı kalmıyor, düşüyor (eski irtifa tutma kodu devre dışı). Kullanıcıya soruldu, karar verilmedi.
+- **Kargo görevleri önerme** (kullanıcı istemiyor).
 
-## Test yöntemi (önceki oturumda kullanılan)
-Son test betiği: ay yüzeyi testi (hava kilidi → dışarı, rampa/pist yürüyüşü, zıplama, geri giriş, havalimanına ışınlanma, Gezgin'le aya iniş → in → yeniden bin).
+## Test yöntemi (önceki oturumlarda kullanılan)
+Eski test betikleri geçici klasördeydi, taşınmadı; gerektiğinde aşağıdaki yöntemle yeniden yaz.
 1. `src` klasörünü geçici bir klasöre kopyala, `index.html`'e test betiği (`<script type="module" src="testNNN.js">`) ve hata yakalayıcı ekle.
 2. Basit bir Python sunucusuyla yayınla; Chrome'u headless (`--headless=new --use-angle=swiftshader --enable-unsafe-swiftshader --virtual-time-budget=…`) `--dump-dom` ya da `--screenshot` ile çalıştır, konsol çıktısını `--enable-logging=stderr` ile oku.
 3. Test betiğinde: `THREE.Clock.prototype.getDelta = () => 1/60`, `g.renderer.setAnimationLoop(null)`, kareleri `window.game.frame()` ile ilerlet; tuşlar `g.input.down` üzerine yazılarak ya da `KeyboardEvent` ile basılır.
-4. `window.game` hata ayıklama nesnesi: `teleport`, `moonbase`, `station`, `dock`, `walk`, `cannon`, `ship`, `planet`, `moon`, `setFrame`, `isMoon` vb.
+4. `window.game` hata ayıklama nesnesi: `teleport`, `moonbase`, `station`, `dock`, `walk`, `cannon`, `ship`, `jets`, `missiles`, `explosions`, `airfield`, `runway`, `sky`, `planet`, `moon`, `setFrame`, `isMoon`, `boardPlane`, `getVeh` vb.
+5. Ekran görüntüsü için: test betiğinde kamerayı `g.post.render`'ı sarmalayarak ayarla, sonra `g.renderer.setAnimationLoop(() => g.frame())` ile döngüyü yeniden başlat; `--screenshot` ile çek. Döngüyü durdurursan görüntü boş çıkar.
+6. Tuzaklar: aracı park hâlinden doğrudan yörüngeye koyan testlerde `onGround` açık kalabilir (2.13'te uzayda otomatik kapatıldı). Dönüş matrislerini `makeBasis(fwd × up, up, −fwd)` ile kur (aynalı matris yanlış sonuç verir).
+
+## Başka belgeler
+- `docs/STYLE_GUIDE.md`: bu oyunun onaylı görsel stil kılavuzu.
+- `docs/SANAT_STILI.md`: stili başka bir oyuna (Godot, ateşli silahlı) taşımak için yazılmış rehber. Kullanıcı dosyayı çalışma klasöründen kaldırdı (muhtemelen yeni projeye taşıdı); git geçmişinde duruyor: `git show 5f2fea5:docs/SANAT_STILI.md`.
 
 ## Ekran görüntüleri
 `docs/` altında: `moonbase-out-2.02.png`, `moonbase-hub-2.02.png`, `moonbase-greenhouse-2.02.png`, `moon-map-2.05.png`, `astronaut-2.06.png`, `astronaut-jetpack-2.06.png`, `moon-surface-2.08.png`, `runway-night-2.15.png`, `runway-hangar-night-2.16.png`, `orbital-shell-2.00.png`, `orbital-cannon-1.91.png`, `station-interior-1.87.png`.
