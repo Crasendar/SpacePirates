@@ -5,7 +5,7 @@ Bu dosya her oturumda otomatik okunur. **İşe başlamadan önce `docs/DEVIR_NOT
 ## Kurallar
 - Kullanıcıyla her zaman **Türkçe** konuş. Kod yorumları ve oyun içi metinler de Türkçe.
 - Her güncellemede ESC menüsündeki sürümü artır: `index.html` içinde `Prototip — sürüm X.Y`. Güncel sürüm devir notunda yazar.
-- Her sürümden sonra yedek al: `git add -A`, `git commit -m "Sürüm X.Y: …"`, `git tag vX.Y`. Uzak depo yok; push yapma. Eski bir sürüme dönmeden önce kullanıcıya sor.
+- Her sürümden sonra yedek al: `git add -A`, `git commit -m "Sürüm X.Y: …"`, `git tag vX.Y`. Uzak depo: `origin` (https://github.com/Crasendar/SpacePirates.git, dal `main`). Kullanıcı isteyince `git push origin main --tags` ile gönder. Başka bilgisayardan da çalışıldığı için işe başlamadan `git pull` yap. Eski bir sürüme dönmeden önce kullanıcıya sor.
 - Değişiklikten sonra oyunu test et (headless Chrome; yöntem devir notunda). Çalışan mekanikleri bozma.
 - Sanat yönü: `docs/STYLE_GUIDE.md`. Low poly, düz gölgeleme (flatShading), **doku yok**. Renkler: krem `0xe9e3d3`, turuncu `0xdf6a2e`, arduvaz `0x3b3f46`, turkuaz `0x5fa8c8`.
 - "Uçak" denince Gezgin (uzay gemisi) de dahildir.

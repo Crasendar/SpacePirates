@@ -12,7 +12,7 @@ Son güncelleme: 2026-12-06. Proje Cursor içindeki Claude Code'dan Claude masa�
 - "Uçak" denince Gezgin (uzay gemisi) de dahildir.
 - Var olan bir oyunun kopyasını yapma; özgün tasarım.
 - Kod yorumları ve oyun içi metinler Türkçe.
-- **Yedek (git, 2.17'den beri):** her sürüm sonunda `git add -A && git commit -m "Sürüm X.Y: …"` ve `git tag vX.Y`. Uzak depo (GitHub) yok, yalnızca yerel. Eski sürüme bakmak: `git log --oneline`, geri dönmek için kullanıcıya sor.
+- **Yedek (git, 2.17'den beri):** her sürüm sonunda `git add -A && git commit -m "Sürüm X.Y: …"` ve `git tag vX.Y`. Uzak depo: GitHub `Crasendar/SpacePirates` (dal `main`); işe başlamadan `git pull`, kullanıcı isteyince `git push origin main --tags`. Eski sürüme bakmak: `git log --oneline`, geri dönmek için kullanıcıya sor.
 
 ## Dosya haritası (önemliler)
 | Dosya | Ne yapar |
