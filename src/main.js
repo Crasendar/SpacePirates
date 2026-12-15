@@ -208,11 +208,16 @@ async function start() {
   const post = createPostFX(renderer, scene, camera);
   post.setSize(window.innerWidth, window.innerHeight);
 
-  // Grafik kalitesi (ESC → Ayarlar → Grafik): çözünürlük, gölge, görüntü sonrası, parıltı
+  // Grafik profilleri ve bağımsız ayarlar (ESC → Ayarlar → Grafik)
   const QUALITY = {
-    low: { ratio: 0.75, samples: 0, bloom: false, postfx: false, note: 'Laptop / entegre GPU: düşük çözünürlük, efekt ve gölge kapalı — en akıcı.' },
-    medium: { ratio: 1, samples: 0, bloom: false, postfx: true, note: 'Dengeli: normal çözünürlük, temel gölgeler, parıltı kapalı.' },
-    high: { ratio: Math.min(window.devicePixelRatio, 2), samples: 4, bloom: true, postfx: true, note: 'En iyi görüntü (tam çözünürlük, yumuşak gölgeler, parıltı).' },
+    low: { res: '1', fx: 'off', shadows: 'off', grass: 'off', view: 'medium', note: 'Net görüntü (%100), efekt, gölge ve çimen kapalı — laptop için en dengeli.' },
+    medium: { res: '1', fx: 'color', shadows: 'low', grass: 'low', view: 'medium', note: 'Dengeli: %100 çözünürlük, renk tonlaması, temel gölgeler, parıltı kapalı.' },
+    high: { res: 'high', fx: 'full', shadows: 'high', grass: 'high', view: 'far', note: 'En iyi görüntü: tam DPI çözünürlük, parıltı, 4× MSAA ve yumuşak gölgeler.' },
+  };
+  const FX = {
+    off: { postfx: false, bloom: false, samples: 0 },
+    color: { postfx: true, bloom: false, samples: 0 },
+    full: { postfx: true, bloom: true, samples: 4 },
   };
   // Çimen yoğunluğu, gölgeler ve görüş mesafesi (sis yoğunluğu + kamera uzak düzlemi)
   const GRASS = { off: 0, low: 0.35, medium: 0.65, high: 1 };
@@ -222,6 +227,21 @@ async function start() {
   const save = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* kayıt yoksa önemli değil */ } };
   const load = (k, d) => { try { return localStorage.getItem(k) || d; } catch (e) { return d; } };
   const segSet = (sel, v) => document.querySelectorAll(`${sel} button`).forEach((b) => b.classList.toggle('active', b.dataset.v === v));
+  const applyResolution = (v) => {
+    const key = v === '0.75' || v === 'high' ? v : '1';
+    const r = key === '0.75' ? 0.75 : key === '1' ? 1 : Math.min(window.devicePixelRatio, 2);
+    renderer.setPixelRatio(r);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    post.setSize(window.innerWidth, window.innerHeight);
+    segSet('#res-select', key);
+    save('sp-res', key);
+  };
+  const applyEffects = (v) => {
+    const key = v === 'off' || v === 'color' ? v : 'full';
+    post.setQuality(FX[key]);
+    segSet('#fx-select', key);
+    save('sp-fx', key);
+  };
   const applyGrass = (v) => { grass.setDensity(GRASS[v] ?? 1); segSet('#grass-select', v); save('sp-grass', v); };
   const applyView = (v) => { const V = VIEW[v] || VIEW.far; sky.fogScale = V.fog; viewFar = V.far; segSet('#view-select', v); save('sp-view', v); };
   let curShadowMode = null;
@@ -253,31 +273,37 @@ async function start() {
     segSet('#shadow-select', modeS);
     save('sp-shadows', modeS);
   };
+  document.querySelectorAll('#res-select button').forEach((b) => b.addEventListener('click', () => applyResolution(b.dataset.v)));
+  document.querySelectorAll('#fx-select button').forEach((b) => b.addEventListener('click', () => applyEffects(b.dataset.v)));
   document.querySelectorAll('#grass-select button').forEach((b) => b.addEventListener('click', () => applyGrass(b.dataset.v)));
   document.querySelectorAll('#view-select button').forEach((b) => b.addEventListener('click', () => applyView(b.dataset.v)));
   document.querySelectorAll('#shadow-select button').forEach((b) => b.addEventListener('click', () => applyShadows(b.dataset.v)));
   const qualityBtns = document.querySelectorAll('#quality-select button');
   const applyQuality = (q) => {
-    const Q = QUALITY[q] || QUALITY.high;
-    renderer.setPixelRatio(Q.ratio);
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    post.setSize(window.innerWidth, window.innerHeight);
-    post.setQuality(Q);
-    qualityBtns.forEach((b) => b.classList.toggle('active', b.dataset.q === q));
+    const key = QUALITY[q] ? q : 'high';
+    const Q = QUALITY[key];
+    qualityBtns.forEach((b) => b.classList.toggle('active', b.dataset.q === key));
     document.getElementById('quality-note').textContent = Q.note;
-    try { localStorage.setItem('sp-quality', q); } catch (e) { /* kayıt yoksa önemli değil */ }
+    save('sp-quality', key);
   };
-  const PRESET = { low: ['off', 'short', 'off'], medium: ['low', 'medium', 'low'], high: ['high', 'far', 'high'] };
   qualityBtns.forEach((b) => b.addEventListener('click', () => {
-    applyQuality(b.dataset.q);
-    applyGrass(PRESET[b.dataset.q][0]);
-    applyView(PRESET[b.dataset.q][1]);
-    applyShadows(PRESET[b.dataset.q][2]);
+    const q = b.dataset.q;
+    const Q = QUALITY[q] || QUALITY.high;
+    applyQuality(q);
+    applyResolution(Q.res);
+    applyEffects(Q.fx);
+    applyShadows(Q.shadows);
+    applyGrass(Q.grass);
+    applyView(Q.view);
   }));
-  applyQuality(load('sp-quality', 'high'));
-  applyGrass(load('sp-grass', 'high'));
-  applyView(load('sp-view', 'far'));
-  applyShadows(load('sp-shadows', 'high'));
+  const initQ = load('sp-quality', 'high');
+  const Q0 = QUALITY[initQ] || QUALITY.high;
+  applyQuality(initQ);
+  applyResolution(load('sp-res', Q0.res));
+  applyEffects(load('sp-fx', Q0.fx));
+  applyGrass(load('sp-grass', Q0.grass));
+  applyView(load('sp-view', Q0.view));
+  applyShadows(load('sp-shadows', Q0.shadows));
 
   // Görsel kavis azaltma: yerdeyken dünya düz hissettirir, yükseldikçe gerçek kavis görünür
   bendScene(scene, [sky.dome, player.model], (mat) =>
@@ -1302,7 +1328,7 @@ async function start() {
   });
 
   // Hata ayıklama için tarayıcı konsolundan erişim: game.inventory, game.player ...
-  window.game = { teleport, moonbase, station, dock, walk, enterStation, leaveStation, cannon, startCannon, stopCannon, stepDock, startAutoPlane, stepAutoPlane, getAutoPlane: () => autoPlane, cycleTarget, targetInfo, getNodes: () => nodes, updateNodes: (dt) => updateNodes(dt), getTarget: () => target, tryCapture, stepCapture, mapCam, orbitLine, moon, setFrame, isMoon: () => onMoon, explosions, setMode: (m) => { mode = m; }, heatFx, rocket, capsule, ship, osprey, jets, vehicles, hangarMenu, getVeh: () => veh, boardPlane, chase, airfield, plane, runway, worldMap, renderer, post, grass, vegetation, applyQuality, applyShadows, invScreen, scene, camera, planet, player, inventory, sky, cam, input };
+  window.game = { teleport, moonbase, station, dock, walk, enterStation, leaveStation, cannon, startCannon, stopCannon, stepDock, startAutoPlane, stepAutoPlane, getAutoPlane: () => autoPlane, cycleTarget, targetInfo, getNodes: () => nodes, updateNodes: (dt) => updateNodes(dt), getTarget: () => target, tryCapture, stepCapture, mapCam, orbitLine, moon, setFrame, isMoon: () => onMoon, explosions, setMode: (m) => { mode = m; }, heatFx, rocket, capsule, ship, osprey, jets, vehicles, hangarMenu, getVeh: () => veh, boardPlane, chase, airfield, plane, runway, worldMap, renderer, post, grass, vegetation, applyQuality, applyResolution, applyEffects, applyShadows, invScreen, scene, camera, planet, player, inventory, sky, cam, input };
 
   // Uçuş göstergesi: bir kez kurulur, her kare güncellenir
   flightEl.innerHTML =

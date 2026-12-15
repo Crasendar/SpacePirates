@@ -1,4 +1,4 @@
-# SpacePirates — Devir Notu (sürüm 2.19)
+# SpacePirates — Devir Notu (sürüm 2.20)
 
 Yeni bir sohbette bu dosyayı okuyarak kaldığımız yerden devam et. Oyun Three.js r170 ile tarayıcıda çalışır, kurulum gerektirmez (`index.html` + `src/`).
 
@@ -6,7 +6,7 @@ Son güncelleme: 2026-12-06. Proje Cursor içindeki Claude Code'dan Claude masa�
 
 ## Çalışma kuralları
 - Kullanıcıyla her zaman **Türkçe** konuş.
-- Her güncellemede ESC menüsündeki **"sürüm X.Y"** değerini artır (`index.html`, `Prototip — sürüm …`). Şu an **2.19**, sıradaki **2.20**.
+- Her güncellemede ESC menüsündeki **"sürüm X.Y"** değerini artır (`index.html`, `Prototip — sürüm …`). Şu an **2.20**, sıradaki **2.21**.
 - Değişiklikten sonra oyunu tarayıcıda test et (gerekirse ekran görüntüsü al); çalışan mekanikleri bozma.
 - Sanat yönü: `docs/STYLE_GUIDE.md`. Low poly, düz gölge (flatShading), **doku yok**. Renkler: krem `0xe9e3d3`, turuncu `0xdf6a2e`, arduvaz `0x3b3f46`, turkuaz `0x5fa8c8`.
 - "Uçak" denince Gezgin (uzay gemisi) de dahildir.
@@ -87,6 +87,7 @@ Uzayda (atmosfer üstü, çekim alanı içi) yörünge hep **dairesel**, hız ir
 - **Parça eleme (chunk culling):** Gezegen arazisi 24 parçaya (`planet.terrainChunks`, ortak GPU tamponu + `setDrawRange`), ağaçlar (`vegetation.js`) ve bulutlar (`clouds.js`) 6 küp yüzüne bölündü; görünmeyen arka yüzler çizilmiyor. Gezegen arazisi `castShadow = false`, okyanus detayı 64 → 42.
 - **Havaalanı rampa birleştirme:** `airfield.js` `buildLaunchPad` ~115+ ayrı mesh yerine `mergeGeometries` ile 4 çizim çağrısına indirildi.
 - **PostFX ve Gölgeler:** `ESC → Ayarlar → Grafik` içine **Gölgeler (Kapalı / Düşük / Yüksek)** eklendi. `Düşük` profilde `EffectComposer` tamamen atlanır (doğrudan `renderer.render`), gölge ve çimen kapatılır; `Orta` profilde `BasicShadowMap` (1024) kullanılır.
+- **Bağımsız grafik ayarları (2.20):** `Grafik profili` (Düşük / Orta / Yüksek) artık yalnızca alt ayarların ön tanımlarını (preset) uygular; **Çözünürlük** (`%75` / `%100` / `Yüksek`), **Efektler** (`Kapalı` / `Renk` / `Tam`), **Gölgeler**, **Çimen yoğunluğu** ve **Görüş mesafesi** her biri bağımsız değiştirilebilir. `Düşük` profilde çözünürlük `%100` (net görüntü) korunur.
 - **CPU temizlikleri:** `grass.js` yoğunluk 0 iken erken çıkar ve hızlı/yüksek uçuşta yeniden üretilmez; `contact.js` gizli araçlarda `surfaceRadius` çağırmaz; `orbital-cannon.js` kapalıyken `updateMatrixWorld(true)` çağırmaz.
 
 ## Kaldırılanlar (geri getirme)
