@@ -190,7 +190,13 @@ export class Grass {
     this.mesh.visible = this.flowers.visible = d > 0;
   }
 
+  /** Çimenin güneş gölgesi alıp almayacağı (düşük/orta ayarda kapalı) */
+  setShadows(on) {
+    this.mesh.receiveShadow = on;
+  }
+
   update(playerPos) {
+    if ((this.density ?? 1) <= 0) return;
     if (this.lastCenter && this.lastCenter.distanceTo(playerPos) < REBUILD_DIST) return;
     this.lastCenter = (this.lastCenter || new THREE.Vector3()).copy(playerPos);
 

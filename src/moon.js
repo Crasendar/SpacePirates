@@ -22,8 +22,7 @@ export class Moon extends Planet {
   constructor() {
     super({ seed: 9001, radius: MOON_R });
     // Gezegenin doku katmanları (çayır/kaya) ayda olmaz: düz gölgeli, tepe renkli yalın malzeme
-    this.terrain.material.dispose();
-    this.terrain.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, flatShading: true });
+    this.setTerrainMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, flatShading: true }));
     this.name = 'Ay';
   }
 

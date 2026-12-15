@@ -99,15 +99,19 @@ export class OrbitalCannon {
       if (a > MAX_AIM) { this.ax *= MAX_AIM / a; this.az *= MAX_AIM / a; } // nişan dairesel sınırda kalır
       if (mouse.wheel) this.fov = THREE.MathUtils.clamp(this.fov * (mouse.wheel > 0 ? 1.15 : 1 / 1.15), FOV_MIN, FOV_MAX);
     } else {
-      // Kullanılmıyorken namlu yavaşça dik aşağı döner
+      // Kullanılmıyorken namlu yavaşça dik aşağı döner; zaten sıfırdaysa matris güncellemesine gerek yok
+      if (Math.abs(this.ax) < 1e-4 && Math.abs(this.az) < 1e-4) {
+        this.ax = this.az = 0;
+        return;
+      }
       this.ax *= Math.exp(-0.8 * dt); this.az *= Math.exp(-0.8 * dt);
     }
     _q.setFromEuler(_e.set(this.az, 0, this.ax));
     C.pivot.quaternion.copy(_q);                                  // namlu (yerelde −Y) nişana döner
+    if (!this.active) return;
     this.st.model.updateMatrixWorld(true);
     const muzzle = C.muzzle.getWorldPosition(_w);
     this.aimDir.copy(DOWN).applyQuaternion(_q).applyQuaternion(this.st.model.quaternion).normalize();
-    if (!this.active) return;
     this.target = this._ray(muzzle, this.aimDir);
     // Kamera: namlunun ucundan nişan yönüne; ekranın üstü istasyonun gidiş yönü (−Z)
     const cam = this.camera;

@@ -90,11 +90,12 @@ export class ContactShadows {
 
   /** item: addDynamic sonucu; pos: nesnenin konumu; visible: gösterilsin mi; height: zeminden yükseklik (verilmezse pos'tan). */
   setDynamic(item, pos, visible = true, height = null) {
+    if (!visible || (height !== null && height > item.maxHeight)) { item.mesh.visible = false; return; }
     const planet = this.planet;
     _d.copy(pos).normalize();
     const ground = planet.surfaceRadius(_d.x, _d.y, _d.z, _n);
     const h = height ?? pos.length() - Math.max(ground, planet.seaLevel);
-    if (!visible || h > item.maxHeight || ground < planet.seaLevel) { item.mesh.visible = false; return; }
+    if (h > item.maxHeight || ground < planet.seaLevel) { item.mesh.visible = false; return; }
     if (_n.dot(_d) < 0) _n.negate();
     const f = 1 - Math.max(0, h) / item.maxHeight; // yükseldikçe solar ve biraz büyür
     item.mesh.visible = true;

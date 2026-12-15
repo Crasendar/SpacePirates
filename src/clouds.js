@@ -226,7 +226,19 @@ void main() { gl_FragColor = vec4(uColor, 0.45 * (0.35 + 0.65 * vA)); }`;
 export function makeClouds(radius, seed) {
   const rand = mulberry32(seed);
   const group = new THREE.Group();
-  const opaque = [], soft = [], rain = { pos: [], down: [], len: [], off: [], end: [] };
+  const opaque = [[], [], [], [], [], []], soft = [[], [], [], [], [], []];
+  const rain = { pos: [], down: [], len: [], off: [], end: [] };
+  const FACE_DIRS = [
+    new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0),
+    new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0),
+    new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1),
+  ];
+  const faceOf = (v) => {
+    const ax = Math.abs(v.x), ay = Math.abs(v.y), az = Math.abs(v.z);
+    if (ax >= ay && ax >= az) return v.x >= 0 ? 0 : 1;
+    if (ay >= az) return v.y >= 0 ? 2 : 3;
+    return v.z >= 0 ? 4 : 5;
+  };
   const d = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), qy = new THREE.Quaternion();
   const m = new THREE.Matrix4(), sv = new THREE.Vector3(1, 1, 1);
 
@@ -236,14 +248,14 @@ export function makeClouds(radius, seed) {
   };
   const near = new THREE.Vector3(), tmp = new THREE.Vector3();
   let nearSpread = 0; // >0 ise bir sonraki bulut 'near' yönünün çevresine konur
-  const place = (geo, alt, list, scale = 1) => {
+  const place = (geo, alt, buckets, scale = 1) => {
     randDir(d);
     if (nearSpread > 0) d.copy(near).addScaledVector(randDir(tmp), nearSpread).normalize();
     q.setFromUnitVectors(Y, d).multiply(qy.setFromAxisAngle(Y, rand() * Math.PI * 2));
     m.compose(d.clone().multiplyScalar(radius + alt), q, sv.setScalar(scale));
     const g = geo.clone();
     g.applyMatrix4(m);
-    list.push(g);
+    buckets[faceOf(d)].push(g);
     return { d: d.clone(), q: q.clone(), r: radius + alt };
   };
   const addRain = (at, area, count) => {
@@ -280,22 +292,34 @@ export function makeClouds(radius, seed) {
   for (let i = 0; i < N(9); i++) addRain(place(cumulonimbus(rand, 150 + rand() * 50), 55 + rand() * 10, opaque, 0.8), 30, 180);
   for (let i = 0; i < N(8); i++) addRain(place(nimbostratus(rand), 70 + rand() * 15, opaque), 60, 260);
 
-  const mOpaque = new THREE.Mesh(mergeGeometries(opaque), new THREE.MeshStandardMaterial({
-    vertexColors: true, roughness: 1, emissive: 0x30363e,
-  }));
-  // Yarı saydam: alt yüzü de görünsün, renk köşe rengi olmayabilir (şeritler)
-  for (const g of soft) if (!g.attributes.color) tint(g, WHITE, WHITE, 0, 1);
-  const softGeo = mergeGeometries(soft.map((g) => {
-    const n = g.index ? g.toNonIndexed() : g;
-    if (n.attributes.uv) n.deleteAttribute('uv');
-    if (!n.attributes.normal) n.computeVertexNormals();
-    return n;
-  }));
-  const mSoft = new THREE.Mesh(softGeo, new THREE.MeshStandardMaterial({
+  const opaqueMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, emissive: 0x30363e });
+  const softMat = new THREE.MeshStandardMaterial({
     vertexColors: true, roughness: 1, emissive: 0x585e66, transparent: true, opacity: 0.5,
     depthWrite: false, side: THREE.DoubleSide,
-  }));
-  mSoft.renderOrder = 2;
+  });
+  const faceGroups = FACE_DIRS.map((dir) => ({ dir, meshes: [] }));
+  for (let fi = 0; fi < 6; fi++) {
+    if (opaque[fi].length) {
+      const mo = new THREE.Mesh(mergeGeometries(opaque[fi]), opaqueMat);
+      mo.frustumCulled = false;
+      group.add(mo);
+      faceGroups[fi].meshes.push(mo);
+    }
+    if (soft[fi].length) {
+      for (const g of soft[fi]) if (!g.attributes.color) tint(g, WHITE, WHITE, 0, 1);
+      const softGeo = mergeGeometries(soft[fi].map((g) => {
+        const n = g.index ? g.toNonIndexed() : g;
+        if (n.attributes.uv) n.deleteAttribute('uv');
+        if (!n.attributes.normal) n.computeVertexNormals();
+        return n;
+      }));
+      const ms = new THREE.Mesh(softGeo, softMat);
+      ms.renderOrder = 2;
+      ms.frustumCulled = false;
+      group.add(ms);
+      faceGroups[fi].meshes.push(ms);
+    }
+  }
   const rg = new THREE.BufferGeometry();
   rg.setAttribute('position', new THREE.Float32BufferAttribute(rain.pos, 3));
   rg.setAttribute('aDown', new THREE.Float32BufferAttribute(rain.down, 3));
@@ -308,9 +332,16 @@ export function makeClouds(radius, seed) {
   });
   const mRain = new THREE.LineSegments(rg, rainMat);
   mRain.frustumCulled = false;
-  for (const o of [mOpaque, mSoft]) o.frustumCulled = false;
-  group.add(mOpaque, mSoft, mRain);
+  group.add(mRain);
   group.userData.update = (dt) => { rainMat.uniforms.uTime.value += dt; };
+  group.userData.updateVisibility = (viewDir, alt = 0) => {
+    const horizon = Math.acos(Math.min(1, radius / (radius + Math.max(alt, 220))));
+    const minDot = Math.cos(Math.min(Math.PI, horizon + 1.1));
+    for (const fg of faceGroups) {
+      const vis = fg.dir.dot(viewDir) >= minDot;
+      for (const ms of fg.meshes) ms.visible = vis;
+    }
+  };
   return group;
 }
 

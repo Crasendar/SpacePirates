@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { surfaceTexture2D, SURF } from './textures.js';
 import { buildYards } from './yards.js';
 
@@ -269,43 +270,63 @@ function buildLaunchPad() {
   const steel = flatMat(0xb8743a, { roughness: 0.6, metalness: 0.35 }); // turuncu kafes
   const grey = flatMat(0x6b737a, { roughness: 0.55, metalness: 0.4 });
   const white = flatMat(0xe4e0d4);
+  const buckets = { steel: [], grey: [], white: [] };
+  const addGeo = (bucket, geo, x, y, z, rx = 0, ry = 0, rz = 0) => {
+    const cg = geo.index ? geo.toNonIndexed() : geo.clone();
+    cg.deleteAttribute('uv');
+    if (rx) cg.rotateX(rx);
+    if (ry) cg.rotateY(ry);
+    if (rz) cg.rotateZ(rz);
+    cg.translate(x, y, z);
+    buckets[bucket].push(cg);
+  };
   // Servis kulesi: roketin 7 m yanında, 3x3 m kesitli, 30 m
   const TX = 0, TZ = 7, H = 30, hw = 1.5;
-  for (const [x, z] of [[-hw, -hw], [hw, -hw], [hw, hw], [-hw, hw]]) mesh(new THREE.BoxGeometry(0.28, H, 0.28), steel, TX + x, H / 2, TZ + z, g);
+  const post = new THREE.BoxGeometry(0.28, H, 0.28);
+  for (const [x, z] of [[-hw, -hw], [hw, -hw], [hw, hw], [-hw, hw]]) addGeo('steel', post, TX + x, H / 2, TZ + z);
   const bar = new THREE.BoxGeometry(hw * 2, 0.2, 0.2), barZ = new THREE.BoxGeometry(0.2, 0.2, hw * 2);
   const diag = new THREE.BoxGeometry(0.14, Math.hypot(hw * 2, 3), 0.14);
   const a = Math.atan2(hw * 2, 3);
   for (let y = 0; y <= H; y += 3) {
-    mesh(bar, steel, TX, y, TZ - hw, g); mesh(bar, steel, TX, y, TZ + hw, g);
-    mesh(barZ, steel, TX - hw, y, TZ, g); mesh(barZ, steel, TX + hw, y, TZ, g);
+    addGeo('steel', bar, TX, y, TZ - hw); addGeo('steel', bar, TX, y, TZ + hw);
+    addGeo('steel', barZ, TX - hw, y, TZ); addGeo('steel', barZ, TX + hw, y, TZ);
     if (y < H) {
       const k = (y / 3) % 2 ? 1 : -1; // çaprazlar kat kat yön değiştirir
-      mesh(diag, steel, TX, y + 1.5, TZ - hw, g).rotation.z = a * k;
-      mesh(diag, steel, TX, y + 1.5, TZ + hw, g).rotation.z = -a * k;
-      mesh(diag, steel, TX - hw, y + 1.5, TZ, g).rotation.x = a * k;
-      mesh(diag, steel, TX + hw, y + 1.5, TZ, g).rotation.x = -a * k;
+      addGeo('steel', diag, TX, y + 1.5, TZ - hw, 0, 0, a * k);
+      addGeo('steel', diag, TX, y + 1.5, TZ + hw, 0, 0, -a * k);
+      addGeo('steel', diag, TX - hw, y + 1.5, TZ, a * k, 0, 0);
+      addGeo('steel', diag, TX + hw, y + 1.5, TZ, -a * k, 0, 0);
     }
   }
-  mesh(new THREE.BoxGeometry(hw * 2 + 1, 0.4, hw * 2 + 1), grey, TX, H + 0.2, TZ, g);       // tepe platformu
-  mesh(new THREE.CylinderGeometry(0.05, 0.05, 4, 4), grey, TX, H + 2.4, TZ, g);             // paratoner
+  addGeo('grey', new THREE.BoxGeometry(hw * 2 + 1, 0.4, hw * 2 + 1), TX, H + 0.2, TZ);       // tepe platformu
+  addGeo('grey', new THREE.CylinderGeometry(0.05, 0.05, 4, 4), TX, H + 2.4, TZ);             // paratoner
   const red = new THREE.MeshStandardMaterial({ color: 0x401010, emissive: 0xff3a2a, emissiveIntensity: 1.4 });
   mesh(new THREE.SphereGeometry(0.18, 6, 4), red, TX, H + 4.5, TZ, g);
   // Besleme kolları: kuleden rokete uzanır (roket gövdesine değmeden)
+  const arm = new THREE.BoxGeometry(0.9, 0.5, 3.6), pipe = new THREE.CylinderGeometry(0.12, 0.12, 3.6, 5);
   for (const y of [9, 17, 22]) {
-    mesh(new THREE.BoxGeometry(0.9, 0.5, 3.6), grey, TX, y, TZ - hw - 1.8, g);
-    mesh(new THREE.CylinderGeometry(0.12, 0.12, 3.6, 5), white, TX + 0.35, y + 0.4, TZ - hw - 1.8, g).rotation.x = Math.PI / 2;
+    addGeo('grey', arm, TX, y, TZ - hw - 1.8);
+    addGeo('white', pipe, TX + 0.35, y + 0.4, TZ - hw - 1.8, Math.PI / 2);
   }
   // Tutucu kelepçeler: roketin tabanı çevresinde
+  const clampGeo = new THREE.BoxGeometry(0.7, 1.1, 0.7);
   for (let i = 0; i < 4; i++) {
     const b = (i / 4) * Math.PI * 2 + Math.PI / 4;
-    mesh(new THREE.BoxGeometry(0.7, 1.1, 0.7), grey, Math.cos(b) * 2.6, 0.55, Math.sin(b) * 2.6, g).rotation.y = -b;
+    addGeo('grey', clampGeo, Math.cos(b) * 2.6, 0.55, Math.sin(b) * 2.6, 0, -b);
   }
   // Yakıt tankları (küresel) ve boru
+  const tank = new THREE.SphereGeometry(2.4, 10, 7), leg = new THREE.BoxGeometry(0.2, 2.2, 0.2);
   for (const [x, z] of [[-14, 12], [-8.5, 13]]) {
-    mesh(new THREE.SphereGeometry(2.4, 10, 7), white, x, 3.4, z, g);
-    for (const [lx, lz] of [[-1.4, -1.4], [1.4, -1.4], [1.4, 1.4], [-1.4, 1.4]]) mesh(new THREE.BoxGeometry(0.2, 2.2, 0.2), grey, x + lx, 1.1, z + lz, g);
+    addGeo('white', tank, x, 3.4, z);
+    for (const [lx, lz] of [[-1.4, -1.4], [1.4, -1.4], [1.4, 1.4], [-1.4, 1.4]]) addGeo('grey', leg, x + lx, 1.1, z + lz);
   }
-  mesh(new THREE.BoxGeometry(9.5, 0.3, 0.3), grey, -6.5, 0.3, 10.5, g);
+  addGeo('grey', new THREE.BoxGeometry(9.5, 0.3, 0.3), -6.5, 0.3, 10.5);
+  for (const [key, mat] of [['steel', steel], ['grey', grey], ['white', white]]) {
+    const mg = mergeGeometries(buckets[key], false);
+    const m = new THREE.Mesh(mg, mat);
+    m.castShadow = m.receiveShadow = true;
+    g.add(m);
+  }
   return g;
 }
 

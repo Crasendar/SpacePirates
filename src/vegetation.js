@@ -50,35 +50,69 @@ export function populate(planet, scene, seed, models = {}) {
     else if (rand() < 0.04) push('bush', 0.7 + rand() * 0.8);
   }
 
+  const FACE_DIRS = [
+    new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0),
+    new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0),
+    new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1),
+  ];
+  const faceOf = (v) => {
+    const ax = Math.abs(v.x), ay = Math.abs(v.y), az = Math.abs(v.z);
+    if (ax >= ay && ax >= az) return v.x >= 0 ? 0 : 1;
+    if (ay >= az) return v.y >= 0 ? 2 : 3;
+    return v.z >= 0 ? 4 : 5;
+  };
+
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), qYaw = new THREE.Quaternion();
   const p = new THREE.Vector3(), sc = new THREE.Vector3(), col = new THREE.Color();
   const meshes = [];
+  const faceGroups = FACE_DIRS.map((dir) => ({ dir, meshes: [] }));
+
   for (const kind of Object.values(kinds)) {
     kind.geos.forEach((geo, gi) => {
-      const items = kind.items.filter((it) => it.model === gi);
-      if (!items.length) return;
-      const mesh = new THREE.InstancedMesh(geo, kind.mats ? kind.mats[gi] : material, items.length);
-      mesh.castShadow = true;
-      // Ağaçlar yere gölge düşürür ama kendi dal katmanlarının gölgesini almaz: yoksa ağacın tamamı
-      // kendi gölgesinde kalıp siyaha döner (stilize oyunlarda yaygın yöntem)
-      mesh.receiveShadow = false;
-      items.forEach((it, idx) => {
-        q.setFromUnitVectors(_Y, it.d).multiply(qYaw.setFromAxisAngle(_Y, rand() * Math.PI * 2));
-        sc.setScalar(it.s);
-        p.copy(it.d).multiplyScalar(it.r - 0.1 * it.s);
-        m.compose(p, q, sc);
-        mesh.setMatrixAt(idx, m);
-        mesh.setColorAt(idx, col.setScalar(0.92 + rand() * 0.14)); // yalnızca hafif parlaklık farkı
-        if (kind.trunk) planet.addObstacle(p, kind.trunk * it.s); // karakter gövdelerin içinden geçemez
+      // Her modeli 6 küp yüzüne böl: gezegenin arka yüzündeki binlerce ağaç hem ana hem gölge çiziminden elenir
+      const buckets = [[], [], [], [], [], []];
+      for (const it of kind.items) if (it.model === gi) buckets[faceOf(it.d)].push(it);
+      buckets.forEach((items, fi) => {
+        if (!items.length) return;
+        const mesh = new THREE.InstancedMesh(geo, kind.mats ? kind.mats[gi] : material, items.length);
+        mesh.castShadow = true;
+        // Ağaçlar yere gölge düşürür ama kendi dal katmanlarının gölgesini almaz: yoksa ağacın tamamı
+        // kendi gölgesinde kalıp siyaha döner (stilize oyunlarda yaygın yöntem)
+        mesh.receiveShadow = false;
+        items.forEach((it, idx) => {
+          q.setFromUnitVectors(_Y, it.d).multiply(qYaw.setFromAxisAngle(_Y, rand() * Math.PI * 2));
+          sc.setScalar(it.s);
+          p.copy(it.d).multiplyScalar(it.r - 0.1 * it.s);
+          m.compose(p, q, sc);
+          mesh.setMatrixAt(idx, m);
+          mesh.setColorAt(idx, col.setScalar(0.92 + rand() * 0.14)); // yalnızca hafif parlaklık farkı
+          if (kind.trunk) planet.addObstacle(p, kind.trunk * it.s); // karakter gövdelerin içinden geçemez
+        });
+        mesh.instanceMatrix.needsUpdate = true;
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+        mesh.computeBoundingSphere();
+        scene.add(mesh);
+        meshes.push(mesh);
+        faceGroups[fi].meshes.push(mesh);
+        const leaves = addLeafTwin(mesh, scene);
+        if (leaves) { meshes.push(leaves); faceGroups[fi].meshes.push(leaves); }
       });
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-      mesh.computeBoundingSphere();
-      scene.add(mesh);
-      meshes.push(mesh);
-      const leaves = addLeafTwin(mesh, scene);
-      if (leaves) meshes.push(leaves);
     });
   }
-  return meshes;
+
+  return {
+    meshes,
+    updateVisibility(viewDir, alt = 0) {
+      const R = planet.radius;
+      const horizon = Math.acos(Math.min(1, R / (R + Math.max(alt, 120))));
+      const minDot = Math.cos(Math.min(Math.PI, horizon + 1.05));
+      for (const fg of faceGroups) {
+        const vis = fg.dir.dot(viewDir) >= minDot;
+        for (const ms of fg.meshes) ms.visible = vis;
+      }
+    },
+    setShadows(on) {
+      for (const ms of meshes) ms.castShadow = on;
+    },
+  };
 }

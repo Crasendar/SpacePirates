@@ -120,7 +120,41 @@ export class Planet {
     const pos = geo.attributes.position;
     const arr = pos.array;
     const vCount = pos.count;
+    const triCount = vCount / 3;
     const R = this.radius;
+
+    // Üçgenleri 24 küp-alt-bölgesine (6 yüz × 2×2) sırala: görünmeyen arka yüzler çizilmez (chunk culling)
+    const CHUNKS = 24;
+    const triChunk = new Uint8Array(triCount);
+    const chunkCounts = new Uint32Array(CHUNKS);
+    const chunkSum = new Float64Array(CHUNKS * 3);
+    for (let t = 0; t < triCount; t++) {
+      const o = t * 9;
+      const mx = arr[o] + arr[o + 3] + arr[o + 6];
+      const my = arr[o + 1] + arr[o + 4] + arr[o + 7];
+      const mz = arr[o + 2] + arr[o + 5] + arr[o + 8];
+      const ax = Math.abs(mx), ay = Math.abs(my), az = Math.abs(mz);
+      let face, u, v;
+      if (ax >= ay && ax >= az) { face = mx >= 0 ? 0 : 1; u = my; v = mz; }
+      else if (ay >= az) { face = my >= 0 ? 2 : 3; u = mx; v = mz; }
+      else { face = mz >= 0 ? 4 : 5; u = mx; v = my; }
+      const c = face * 4 + (u >= 0 ? 1 : 0) + (v >= 0 ? 2 : 0);
+      triChunk[t] = c;
+      chunkCounts[c]++;
+      chunkSum[c * 3] += mx;
+      chunkSum[c * 3 + 1] += my;
+      chunkSum[c * 3 + 2] += mz;
+    }
+    const chunkOffsets = new Uint32Array(CHUNKS);
+    for (let c = 1; c < CHUNKS; c++) chunkOffsets[c] = chunkOffsets[c - 1] + chunkCounts[c - 1];
+    const sorted = new Float32Array(arr.length);
+    const cursor = chunkOffsets.slice();
+    for (let t = 0; t < triCount; t++) {
+      const dst = cursor[triChunk[t]]++ * 9;
+      const src = t * 9;
+      for (let k = 0; k < 9; k++) sorted[dst + k] = arr[src + k];
+    }
+    arr.set(sorted);
 
     // Aynı köşe birden çok üçgende tekrarlanır: her benzersiz köşeye bir kimlik ver,
     // yüksekliği bir kez hesapla. Kimlikler yumuşak normaller için de kullanılır.
@@ -150,7 +184,6 @@ export class Planet {
       arr[i * 3 + 2] = z * r;
     }
 
-    const triCount = vCount / 3;
     const faceNormals = new Float32Array(triCount * 3);
     const colors = new Float32Array(vCount * 3);
     const normals = new Float32Array(vCount * 3);
@@ -243,10 +276,43 @@ export class Planet {
       roughness: 0.85,
       metalness: 0,
     });
-    this.terrain = new THREE.Mesh(geo, mat);
-    this.terrain.castShadow = true;
-    this.terrain.receiveShadow = true;
+    // 24 parça aynı GPU tamponlarını (position/normal/color) paylaşır; sadece görünür parçalar çizilir.
+    // Gezegen arazisi kendi kendine gölge düşürmez (castShadow = false: shadow pass'ta ~900K üçgen tasarrufu).
+    this.terrain = new THREE.Group();
+    this.terrainMat = mat;
+    this.terrainChunks = [];
+    for (let c = 0; c < CHUNKS; c++) {
+      if (!chunkCounts[c]) continue;
+      const cg = new THREE.BufferGeometry();
+      cg.setAttribute('position', geo.attributes.position);
+      cg.setAttribute('normal', geo.attributes.normal);
+      cg.setAttribute('color', geo.attributes.color);
+      cg.setDrawRange(chunkOffsets[c] * 3, chunkCounts[c] * 3);
+      const cm = new THREE.Mesh(cg, mat);
+      cm.castShadow = false;
+      cm.receiveShadow = true;
+      this.terrain.add(cm);
+      const dir = new THREE.Vector3(chunkSum[c * 3], chunkSum[c * 3 + 1], chunkSum[c * 3 + 2]).normalize();
+      this.terrainChunks.push({ mesh: cm, dir });
+    }
     this.group.add(this.terrain);
+  }
+
+  /** Tüm arazi parçalarının malzemesini tek seferde değiştirir (ör. Ay). */
+  setTerrainMaterial(mat) {
+    if (this.terrainMat) this.terrainMat.dispose();
+    this.terrainMat = mat;
+    for (const ch of this.terrainChunks) ch.mesh.material = mat;
+  }
+
+  /** Kamera/odak yönüne ve irtifaya göre gezegenin arka yüzündeki parçaları gizler. */
+  updateVisibility(viewDir, alt = 0) {
+    const R = this.radius;
+    const horizon = Math.acos(Math.min(1, R / (R + Math.max(alt, 120))));
+    const minDot = Math.cos(Math.min(Math.PI, horizon + 0.85));
+    for (const ch of this.terrainChunks) {
+      ch.mesh.visible = ch.dir.dot(viewDir) >= minDot;
+    }
   }
 
   /** Benzersiz köşenin rengi: biyom + kazılmışsa toprak. */
@@ -452,7 +518,7 @@ export class Planet {
   }
 
   _buildWater() {
-    const geo = new THREE.IcosahedronGeometry(this.seaLevel - 0.15, 64);
+    const geo = new THREE.IcosahedronGeometry(this.seaLevel - 0.15, 42);
     this.waterUniforms = { uTime: { value: 0 } };
     const mat = new THREE.MeshStandardMaterial({
       color: 0x3f8fae, // araç camına yakın turkuaz

@@ -94,7 +94,7 @@ async function start() {
   world.add(buildRunway(runway));
   planet.createForestZone(); // görsel prototip: pistin yanında küçük, katmanlı orman
   const treeModels = {}; // dokulu hazır ağaç modelleri kullanılmıyor (STYLE_GUIDE: araç dilinde çizilen modeller)
-  populate(planet, world, SEED + 1, treeModels);
+  const vegetation = populate(planet, world, SEED + 1, treeModels);
   buildForestPatch(planet, world, SEED + 7, treeModels);
   // Oyuncu apronda, bilgisayarın yanında doğar (hangarların başında)
   const spawn = runway.dirAt(runway.spawn.s, runway.side * runway.spawn.b);
@@ -208,13 +208,13 @@ async function start() {
   const post = createPostFX(renderer, scene, camera);
   post.setSize(window.innerWidth, window.innerHeight);
 
-  // Grafik kalitesi (ESC → Ayarlar → Grafik): çözünürlük, gölge çözünürlüğü, kenar yumuşatma, parıltı
+  // Grafik kalitesi (ESC → Ayarlar → Grafik): çözünürlük, gölge, görüntü sonrası, parıltı
   const QUALITY = {
-    low: { ratio: 0.75, shadow: 1024, samples: 0, bloom: false, note: 'Düşük çözünürlük, kaba gölgeler, kenar yumuşatma ve parıltı yok: en hızlı.' },
-    medium: { ratio: 1, shadow: 2048, samples: 2, bloom: true, note: 'Dengeli: normal çözünürlük, orta kenar yumuşatma.' },
-    high: { ratio: Math.min(window.devicePixelRatio, 2), shadow: 2048, samples: 4, bloom: true, note: 'En iyi görüntü (ekranın tam çözünürlüğü).' },
+    low: { ratio: 0.75, samples: 0, bloom: false, postfx: false, note: 'Laptop / entegre GPU: düşük çözünürlük, efekt ve gölge kapalı — en akıcı.' },
+    medium: { ratio: 1, samples: 0, bloom: false, postfx: true, note: 'Dengeli: normal çözünürlük, temel gölgeler, parıltı kapalı.' },
+    high: { ratio: Math.min(window.devicePixelRatio, 2), samples: 4, bloom: true, postfx: true, note: 'En iyi görüntü (tam çözünürlük, yumuşak gölgeler, parıltı).' },
   };
-  // Çimen yoğunluğu ve görüş mesafesi (sis yoğunluğu + kamera uzak düzlemi; gök kubbesi 1000 m, yıldızlar 1500 m: ondan kısa olmaz)
+  // Çimen yoğunluğu, gölgeler ve görüş mesafesi (sis yoğunluğu + kamera uzak düzlemi)
   const GRASS = { off: 0, low: 0.35, medium: 0.65, high: 1 };
   // Gezegen 1600 m olunca görüş de açıldı: sis yaklaşık yarıya indi ("uzak" ≈ 1,2 km net görüş, eskiden ≈ 600 m)
   const VIEW = { short: { fog: 1.2, far: 2400 }, medium: { fog: 0.75, far: 3500 }, far: { fog: 0.45, far: 5000 } };
@@ -224,8 +224,38 @@ async function start() {
   const segSet = (sel, v) => document.querySelectorAll(`${sel} button`).forEach((b) => b.classList.toggle('active', b.dataset.v === v));
   const applyGrass = (v) => { grass.setDensity(GRASS[v] ?? 1); segSet('#grass-select', v); save('sp-grass', v); };
   const applyView = (v) => { const V = VIEW[v] || VIEW.far; sky.fogScale = V.fog; viewFar = V.far; segSet('#view-select', v); save('sp-view', v); };
+  let curShadowMode = null;
+  const applyShadows = (v) => {
+    const modeS = v === 'off' || v === 'low' ? v : 'high';
+    const prevEnabled = renderer.shadowMap.enabled;
+    const prevType = renderer.shadowMap.type;
+    const enabled = modeS !== 'off';
+    const type = modeS === 'low' ? THREE.BasicShadowMap : THREE.PCFSoftShadowMap;
+    const size = modeS === 'high' ? 2048 : 1024;
+    renderer.shadowMap.enabled = enabled;
+    renderer.shadowMap.type = type;
+    sky.sun.castShadow = enabled;
+    const sh = sky.sun.shadow;
+    if (enabled && sh.mapSize.x !== size) { sh.mapSize.set(size, size); if (sh.map) { sh.map.dispose(); sh.map = null; } }
+    if (!enabled && sh.map) { sh.map.dispose(); sh.map = null; }
+    vegetation.setShadows(modeS === 'high');
+    grass.setShadows(modeS === 'high');
+    planet.water.receiveShadow = modeS === 'high';
+    if (curShadowMode !== null && (prevEnabled !== enabled || prevType !== type)) {
+      renderer.shadowMap.needsUpdate = true;
+      scene.traverse((o) => {
+        if (!o.material) return;
+        const ms = Array.isArray(o.material) ? o.material : [o.material];
+        for (const m of ms) m.needsUpdate = true;
+      });
+    }
+    curShadowMode = modeS;
+    segSet('#shadow-select', modeS);
+    save('sp-shadows', modeS);
+  };
   document.querySelectorAll('#grass-select button').forEach((b) => b.addEventListener('click', () => applyGrass(b.dataset.v)));
   document.querySelectorAll('#view-select button').forEach((b) => b.addEventListener('click', () => applyView(b.dataset.v)));
+  document.querySelectorAll('#shadow-select button').forEach((b) => b.addEventListener('click', () => applyShadows(b.dataset.v)));
   const qualityBtns = document.querySelectorAll('#quality-select button');
   const applyQuality = (q) => {
     const Q = QUALITY[q] || QUALITY.high;
@@ -233,21 +263,21 @@ async function start() {
     renderer.setSize(window.innerWidth, window.innerHeight);
     post.setSize(window.innerWidth, window.innerHeight);
     post.setQuality(Q);
-    const sh = sky.sun.shadow;
-    if (sh.mapSize.x !== Q.shadow) { sh.mapSize.set(Q.shadow, Q.shadow); if (sh.map) { sh.map.dispose(); sh.map = null; } }
     qualityBtns.forEach((b) => b.classList.toggle('active', b.dataset.q === q));
     document.getElementById('quality-note').textContent = Q.note;
     try { localStorage.setItem('sp-quality', q); } catch (e) { /* kayıt yoksa önemli değil */ }
   };
-  const PRESET = { low: ['low', 'short'], medium: ['medium', 'medium'], high: ['high', 'far'] };
+  const PRESET = { low: ['off', 'short', 'off'], medium: ['low', 'medium', 'low'], high: ['high', 'far', 'high'] };
   qualityBtns.forEach((b) => b.addEventListener('click', () => {
     applyQuality(b.dataset.q);
     applyGrass(PRESET[b.dataset.q][0]);
     applyView(PRESET[b.dataset.q][1]);
+    applyShadows(PRESET[b.dataset.q][2]);
   }));
   applyQuality(load('sp-quality', 'high'));
   applyGrass(load('sp-grass', 'high'));
   applyView(load('sp-view', 'far'));
+  applyShadows(load('sp-shadows', 'high'));
 
   // Görsel kavis azaltma: yerdeyken dünya düz hissettirir, yükseldikçe gerçek kavis görünür
   bendScene(scene, [sky.dome, player.model], (mat) =>
@@ -1272,7 +1302,7 @@ async function start() {
   });
 
   // Hata ayıklama için tarayıcı konsolundan erişim: game.inventory, game.player ...
-  window.game = { teleport, moonbase, station, dock, walk, enterStation, leaveStation, cannon, startCannon, stopCannon, stepDock, startAutoPlane, stepAutoPlane, getAutoPlane: () => autoPlane, cycleTarget, targetInfo, getNodes: () => nodes, updateNodes: (dt) => updateNodes(dt), getTarget: () => target, tryCapture, stepCapture, mapCam, orbitLine, moon, setFrame, isMoon: () => onMoon, explosions, setMode: (m) => { mode = m; }, heatFx, rocket, capsule, ship, osprey, jets, vehicles, hangarMenu, getVeh: () => veh, boardPlane, chase, airfield, plane, runway, worldMap, renderer, post, grass, invScreen, scene, camera, planet, player, inventory, sky, cam, input };
+  window.game = { teleport, moonbase, station, dock, walk, enterStation, leaveStation, cannon, startCannon, stopCannon, stepDock, startAutoPlane, stepAutoPlane, getAutoPlane: () => autoPlane, cycleTarget, targetInfo, getNodes: () => nodes, updateNodes: (dt) => updateNodes(dt), getTarget: () => target, tryCapture, stepCapture, mapCam, orbitLine, moon, setFrame, isMoon: () => onMoon, explosions, setMode: (m) => { mode = m; }, heatFx, rocket, capsule, ship, osprey, jets, vehicles, hangarMenu, getVeh: () => veh, boardPlane, chase, airfield, plane, runway, worldMap, renderer, post, grass, vegetation, applyQuality, applyShadows, invScreen, scene, camera, planet, player, inventory, sky, cam, input };
 
   // Uçuş göstergesi: bir kez kurulur, her kare güncellenir
   flightEl.innerHTML =
@@ -1427,6 +1457,7 @@ async function start() {
   let hudTimer = 0;
   let frames = 0;
 
+  const _focusUp = new THREE.Vector3(), _visDir = new THREE.Vector3(), _heliUp = airfield.heliPad.clone().normalize();
   renderer.setAnimationLoop(window.game.frame = () => { // test kancası: tek kare
     const dt = Math.min(clock.getDelta(), 0.05);
     elapsed += dt;
@@ -1591,7 +1622,7 @@ async function start() {
     // Uzaklaşınca yakın düzlem de açılır: derinlik hassasiyeti korunur (gezegen yüzeyi titremez)
     const nearGoal = cannon.active ? 1 : walk.active ? 0.1 : high && mapCam.on ? 5 : high ? Math.min(4, Math.max(0.2, Math.round(fv.altitude / 1500) * 0.5)) : 0.2;
     if (camera.far !== farGoal || camera.near !== nearGoal) { camera.far = farGoal; camera.near = nearGoal; camera.updateProjectionMatrix(); }
-    const focusUp = focus.clone().normalize();
+    const focusUp = _focusUp.copy(focus).normalize();
     const timeScale = warpN > 1 ? warpN : input.down('KeyT') ? 60 : 1; // T: zamanı hızlandır (uzayda fizikle birlikte)
     sky.update(dt * timeScale, camera, focus);
     { // Havalimanı ışıkları (pist + hangar): havalimanında güneş batınca yanar, doğunca söner
@@ -1600,13 +1631,29 @@ async function start() {
       airfield.setNight(x * x * (3 - 2 * x));
     }
     planet.update(elapsed);
-    if (!onMoon && (!high || fv.heightAboveGround < 25)) grass.update(focus);
+    { // Görünmeyen gezegen arka yüzünü ve ağaçları gizle (chunk culling)
+      const useCam = cannon.active || mapCam.on || onMoon || walk.active;
+      if (useCam) {
+        _visDir.copy(camera.position).sub(world.position);
+        const visAlt = Math.max(0, _visDir.length() - planet.radius);
+        _visDir.normalize();
+        planet.updateVisibility(_visDir, visAlt);
+        vegetation.updateVisibility(_visDir, visAlt);
+        if (sky.clouds.userData.updateVisibility) sky.clouds.userData.updateVisibility(_visDir, visAlt);
+      } else {
+        const visAlt = high ? fv.altitude : player.altitude;
+        planet.updateVisibility(focusUp, visAlt);
+        vegetation.updateVisibility(focusUp, visAlt);
+        if (sky.clouds.userData.updateVisibility) sky.clouds.userData.updateVisibility(focusUp, visAlt);
+      }
+    }
+    if (!onMoon && (grass.density ?? 1) > 0 && (!high || (fv.heightAboveGround < 25 && (fv.speed || 0) < 35))) grass.update(focus);
     updateBend(focusUp, curPlanet().radius, onMoon ? 1e4 : high ? fv.altitude : player.altitude); // ayda kavis ayarı yok
     windUniforms.uTime.value = elapsed;
     wind.update(dt);
     windStreaks.mesh.visible = !onMoon && !(high && fv.inSpace); // uzayda ve ayda rüzgâr şeritleri yok
     if (windStreaks.mesh.visible) windStreaks.update(dt, camera);
-    updateWindsock(airfield.windsock, wind.at(airfield.heliPad.clone().normalize(), _windTmp), wind.max, dt);
+    updateWindsock(airfield.windsock, wind.at(_heliUp, _windTmp), wind.max, dt);
 
     // Ekrandaki ipuçları
     let prompt = '';

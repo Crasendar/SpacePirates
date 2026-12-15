@@ -50,16 +50,22 @@ export function createPostFX(renderer, scene, camera) {
   composer.addPass(new OutputPass()); // ton eşleme + sRGB
   composer.addPass(new ShaderPass(GradeShader));
 
+  let usePost = true;
   const setSize = (w, h) => {
     composer.setPixelRatio(renderer.getPixelRatio());
     composer.setSize(w, h);
   };
-  /** Kalite: MSAA örnek sayısı ve parıltı (bloom) açık/kapalı */
-  const setQuality = ({ samples, bloom: bloomOn }) => {
+  /** Kalite: görüntü sonrası açık/kapalı, MSAA örnek sayısı ve parıltı (bloom) */
+  const setQuality = ({ samples, bloom: bloomOn, postfx = true }) => {
+    usePost = postfx;
     bloom.enabled = bloomOn;
     for (const t of [composer.renderTarget1, composer.renderTarget2]) {
       if (t.samples !== samples) { t.samples = samples; t.dispose(); }
     }
   };
-  return { render: () => composer.render(), setSize, setQuality };
+  return {
+    render: () => (usePost ? composer.render() : renderer.render(scene, camera)),
+    setSize,
+    setQuality,
+  };
 }
